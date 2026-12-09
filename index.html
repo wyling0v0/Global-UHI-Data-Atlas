@@ -57,6 +57,15 @@
 
   
   #hero{left:44px;top:36px;max-width:470px;pointer-events:none}
+  #hero,#tour{transition:transform .45s cubic-bezier(.4,0,.2,1),opacity .35s}
+  body.side-collapsed #hero,body.side-collapsed #tour{transform:translateX(calc(-100% - 70px));opacity:0;pointer-events:none}
+  #sideTab{all:unset;position:absolute;z-index:11;left:0;top:50%;transform:translateY(-50%);cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px 12px 5px;border-radius:0 10px 10px 0;
+    background:rgba(16,17,22,.78);backdrop-filter:blur(10px);border:1px solid var(--line);border-left:none;color:var(--mute)}
+  #sideTab:hover{color:var(--ink)}
+  #sideTab .arr{font-size:15px;line-height:1;transition:transform .45s}
+  #sideTab .lbl{writing-mode:vertical-rl;font-size:11px;letter-spacing:.18em}
+  body.side-collapsed #sideTab .arr{transform:rotate(180deg)}
   #hero .kicker{font:500 11px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
   #hero h1{font:900 40px/1.12 var(--serif);margin:12px 0 12px;letter-spacing:.01em}
   #hero p{margin:0;color:#b9b5ab;font-size:14px;line-height:1.7;max-width:400px}
@@ -165,6 +174,7 @@
 <div id="count" class="ui"></div>
 
 <div id="tour" class="ui"></div>
+<button id="sideTab" class="ui" aria-label="Show or hide the introduction"><span class="arr">‹</span><span class="lbl">About</span></button>
 
 <div id="bar" class="ui">
   <span class="grp"><span class="bar-label">Type</span><div class="seg" id="seg-type"></div></span>

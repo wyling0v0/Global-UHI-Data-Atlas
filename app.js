@@ -6,7 +6,7 @@ const DS = window.UHI_DATASETS;
 const CITIES = window.UHI_CITIES;
 const YEAR_MIN = 1940, YEAR_MAX = 2025;
 
-const COL = {LST:[255,110,40], AirT:[0,226,255]};
+const COL = {LST:[255,122,58], AirT:[46,230,255]};
 
 const DT_CATS = [
   {k:"hour",    label:"≤1 h",  test:h=>h<=1},
@@ -122,10 +122,15 @@ for (const c of CITIES) {
 const grain = (d, c) => Math.log10((1000 / (c ? dxOf(d, c) : d.dx_m)) ** 2) + Math.log10(8760 / d.dt_h);
 const G_MAX = 6;
 const RAMP = {
-  LST:  [new THREE.Color("#f3dccd"), new THREE.Color("#e0480c")],
-  AirT: [new THREE.Color("#d6ebf5"), new THREE.Color("#0b6fd8")],
+  LST:  [new THREE.Color("#fbdcc6"), new THREE.Color("#ffb07c"), new THREE.Color("#ff7a3a")],
+  AirT: [new THREE.Color("#cfeef5"), new THREE.Color("#86e6f5"), new THREE.Color("#2ee6ff")],
 };
-const rampColor = (t, g) => RAMP[t][0].clone().lerp(RAMP[t][1], Math.min(1, Math.max(0, g / G_MAX)));
+const gT = g => Math.pow(Math.min(1, Math.max(0, g / G_MAX)), 0.55);
+const rampColor = (t, g) => {
+  const u = gT(g), [a, m, b] = RAMP[t];
+  return u < 0.5 ? a.clone().lerp(m, u / 0.5) : m.clone().lerp(b, (u - 0.5) / 0.5);
+};
+const alphaOf = g => 0.45 + 0.55 * gT(g);
 const rampCss = (t, g) => "#" + rampColor(t, g).getHexString();
 
 let evals = new Map(), selected = null, hovered = null;
@@ -138,6 +143,7 @@ const spire = (() => {
 const disk = new THREE.CircleGeometry(1, 48);
 const ring = new THREE.RingGeometry(0.9, 1, 48);
 const benchRing = new THREE.RingGeometry(0.62, 1, 48);
+const benchGlowRing = new THREE.RingGeometry(0.4, 1.45, 64);
 const halo = new THREE.TorusGeometry(1, 0.045, 8, 72, Math.PI * 1.55);
 const cyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1).translate(0, 0.5, 0).rotateX(Math.PI / 2);
 const PICK = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false});
@@ -152,12 +158,18 @@ function makeCity(c) {
   P.foot = new THREE.Mesh(disk, basic("#ffffff", 0.2)); P.foot.scale.setScalar(r); P.foot.position.z = 0.06;
   P.ring = new THREE.Mesh(ring, basic("#ffffff", 0.8)); P.ring.scale.setScalar(r); P.ring.position.z = 0.07;
   P.bench = new THREE.Mesh(benchRing, basic("#ffd86b", 0)); P.bench.scale.setScalar(Math.max(r * 1.5, 0.9)); P.bench.position.z = 0.08;
-  g.add(P.foot, P.ring, P.bench);
+  P.benchGlow = new THREE.Mesh(benchGlowRing, new THREE.MeshBasicMaterial({color: "#ffcf4a", transparent: true, opacity: 0,
+                  depthWrite: false, blending: THREE.AdditiveBlending}));
+  P.benchGlow.scale.setScalar(Math.max(r * 1.5, 0.9)); P.benchGlow.position.z = 0.09; P.benchGlow.userData = {pulse: 0};
+  g.add(P.foot, P.ring, P.bench, P.benchGlow);
   for (const [t, side] of [["LST", -1], ["AirT", 1]]) {
     const x = side * r / 2;
     P[`ghost-${t}`] = part(g, spire, basic(rampColor(t, 0), 0.16), r / 2, x);
     P[`stem-${t}`]  = part(g, cyl, basic(rampColor(t, 3), 0.5), 0.035, x);
-    P[`solid-${t}`] = part(g, spire, new THREE.MeshLambertMaterial({color: rampColor(t, 3), emissive: rampColor(t, 3).multiplyScalar(0.3)}), r / 2, x);
+    P[`glow-${t}`]  = part(g, spire, new THREE.MeshBasicMaterial({color: rampColor(t, 3), transparent: true, opacity: 0,
+                        depthWrite: false, blending: THREE.AdditiveBlending}), r / 2 * 1.8, x);
+    P[`solid-${t}`] = part(g, spire, new THREE.MeshLambertMaterial({color: rampColor(t, 3), emissive: rampColor(t, 3).multiplyScalar(0.3),
+                        transparent: true}), r / 2, x);
   }
   for (const k of ["haloA", "haloB"]) {
     const o = new THREE.Mesh(halo, new THREE.MeshBasicMaterial({color: "#ffffff", transparent: true, opacity: 0.9}));
@@ -181,16 +193,20 @@ function placeCity(g, c) {
     const on = F.types.has(t), v = r[t];
     const coreG = Math.max(0, ...v.core.map(d => grain(d, c))), allG = Math.max(0, ...v.all.map(d => grain(d, c)));
     const rr = both ? R0 / 2 : R0 * 0.62, x = both ? side * R0 / 2 : 0;
-    const gh = P[`ghost-${t}`], so = P[`solid-${t}`], st = P[`stem-${t}`];
-    const coreSpan = on && vis ? span(v.coreY) : null;
-    setSpan(gh, on ? span(v.shell) : null);
-    setSpan(so, coreSpan);
+    const gh = P[`ghost-${t}`], so = P[`solid-${t}`], st = P[`stem-${t}`], gl = P[`glow-${t}`];
+    const coreSpan = on && vis ? span(v.shell) : null;
+    setSpan(gh, on && !vis ? span(v.shell) : null);
+    setSpan(so, coreSpan); setSpan(gl, coreSpan);
     st.userData.tz0 = 0; st.userData.th = coreSpan && tY(coreSpan[0]) > 0.1 ? tY(coreSpan[0]) : 0;
-    gh.userData.r = so.userData.r = rr; gh.position.x = so.position.x = st.position.x = x;
-    gh.material.color.copy(rampColor(t, allG)); gh.material.opacity = vis ? 0.16 : 0.05;
-    const col = rampColor(t, coreG);
-    so.material.color.copy(col); so.material.emissive.copy(col).multiplyScalar(0.3);
-    st.material.color.copy(col);
+    gh.userData.r = so.userData.r = rr; gl.userData.r = rr * 1.8;
+    gh.position.x = so.position.x = st.position.x = gl.position.x = x;
+    gh.material.color.copy(rampColor(t, allG)); gh.material.opacity = 0.07;
+    const col = rampColor(t, allG);
+    const u = gT(allG);
+    so.material.color.copy(col); so.material.emissive.copy(col).multiplyScalar(0.4 + 0.6 * u);
+    so.material.opacity = alphaOf(allG); so.material.depthWrite = so.material.opacity > 0.9;
+    gl.material.color.copy(col); gl.material.opacity = 0.55 * u * u * u;
+    st.material.color.copy(col); st.material.opacity = 0.25 + 0.4 * u;
   }
   const ov = vis && both && r.status === "aligned" ? span(r.overlap) : null;
   P.haloA.userData.on = P.haloB.userData.on = !!ov;
@@ -201,6 +217,7 @@ function placeCity(g, c) {
   const bench = c.ds.some(d => isBench(d) && !F.off.has(d.id));
   P.bench.material.opacity = bench ? (vis ? 1 : 0.4) : 0;
   P.bench.visible = bench;
+  P.benchGlow.userData.pulse = bench ? (vis ? 0.45 : 0.12) : 0; P.benchGlow.visible = bench;
 }
 
 const groups = new Set();
@@ -216,6 +233,8 @@ function frame() {
       if (u.th !== undefined) {
         u.h += (u.th - u.h) * 0.1; u.z0 += (u.tz0 - u.z0) * 0.1;
         o.position.z = u.z0; o.scale.set(u.r, u.r, Math.max(u.h, 1e-4)); o.visible = u.h > 0.03;
+      } else if (u.pulse !== undefined) {
+        o.material.opacity = u.pulse * (0.7 + 0.3 * Math.sin(performance.now() / 650));
       } else if (u.spin !== undefined) {
         u.z += (u.tz - u.z) * 0.1; o.position.z = u.z; o.rotation.z += u.spin;
         o.material.opacity += ((u.on ? 0.9 : 0) - o.material.opacity) * 0.12; o.visible = o.material.opacity > 0.02;
@@ -300,7 +319,7 @@ function labelEl(d) {
   if (d.kind === "city") { d.el = el; el.className = "lbl-city"; el.textContent = d.city.name; dimLabel(d); return el; }
   const c = d.city, r = evals.get(c.id); el.className = "glabel";
   el.innerHTML = `<b>${c.name}</b><small>${STATUS[r.status].label}</small>
-    <span class="yrs"><i style="color:${rampCss("LST", 6)}">LST ${r.LST.coreY.size} yr</i><i style="color:${rampCss("AirT", 6)}">AirT ${r.AirT.coreY.size} yr</i>${r.overlap.size ? `<i>overlap ${r.overlap.size}</i>` : ""}</span>
+    <span class="yrs"><i style="color:var(--lst)">LST ${r.LST.shell.size} yr</i><i style="color:var(--airt)">AirT ${r.AirT.shell.size} yr</i>${r.overlap.size ? `<i>overlap ${r.overlap.size}</i>` : ""}</span>
     <span class="area">Built-up area ${c.areaMissing ? "n/a" : Math.round(c.area).toLocaleString() + " km²"}</span>`;
   return el;
 }
@@ -378,7 +397,8 @@ function renderCount() {
 }
 
 {
-  const grad = t => `linear-gradient(90deg, ${rampCss(t, 0)}, ${rampCss(t, 6)})`;
+  const rgbaOf = (c, a) => `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a.toFixed(2)})`;
+  const grad = t => `linear-gradient(90deg, ${RAMP[t].map((c, i) => rgbaOf(c, 0.45 + 0.55 * i / 2) + " " + i * 50 + "%").join(", ")})`;
   const Y = y => 70 - (y - 1970) / 56 * 62;
   const sp = (cx, y0, y1, w, fill, op = 1) => {
     const b = Y(y0), t = Y(y1 + 1), h = b - t;
@@ -400,24 +420,30 @@ function renderCount() {
   </svg>
   <div class="keytxt">
     <div><b>Disc</b>built-up area of the city</div>
-    <div><b>Spires</b><span style="color:${rampCss("LST",5)}">left LST-UHI</span> · <span style="color:${rampCss("AirT",5)}">right AirT-UHI</span></div>
+    <div><b>Spires</b><span style="color:var(--lst)">left LST-UHI</span> · <span style="color:var(--airt)">right AirT-UHI</span></div>
     <div><b>Counts</b>ready-made UHI products only</div>
     <div><b>Height</b>past → present (years with data)</div>
     <div><b>White halos</b>first / last year both types align</div>
     <div><b style="color:#ffd86b">Gold ring</b>city covered by UHI-Bench</div>
   </div>`;
-  const pct = g => Math.min(100, Math.max(0, g / G_MAX * 100));
+  const pct = g => gT(g) * 100;
   const gMaxData = Math.max(...CITIES.flatMap(c => c.ds.map(d => grain(d, c))));
   const TICKS = [[0, "city · monthly"], [Math.log10(0.01) + Math.log10(8760), "10 km · hourly"],
-                 [Math.log10(8760), "1 km · hourly"], [G_MAX, "100 m · hourly"]];
+                 [Math.log10(8760), "1 km · hourly"], [G_MAX, "100 m"]];
   document.getElementById("key2").innerHTML = `
-    <div class="ramp-row"><b>Colour = spatio-temporal granularity</b><span class="hint">lighter = coarser · deeper = finer</span></div>
+    <div class="ramp-row"><b>Colour = spatio-temporal granularity</b><span class="hint">faint = coarser · glowing = finer</span></div>
     <div class="ramp">
-      <i style="background:${grad("LST")}"></i><i style="background:${grad("AirT")}"></i>
+      ${["LST", "AirT"].map(t => `<i style="background:${grad(t)};box-shadow:10px 0 14px -6px ${rgbaOf(RAMP[t][2], 0.9)}"></i>`).join("")}
       <div class="ticks">${TICKS.map(([g, t]) => `<span style="left:${pct(g)}%"><em></em>${t}</span>`).join("")}</div>
       <div class="span" style="width:${pct(gMaxData)}%"><span>range of current UHI data</span></div>
-    </div>
-    <div class="ramp-row ex"><span style="opacity:.8">Translucent ghost = incl. global UHI products (Global UHII v2, Yale)</span></div>`;
+    </div>`;
+}
+
+{
+  const KEY = "uhiAtlas.sideCollapsed", tab = document.getElementById("sideTab");
+  const set = v => { document.body.classList.toggle("side-collapsed", v); try { localStorage.setItem(KEY, v ? "1" : "0"); } catch {} };
+  try { if (localStorage.getItem(KEY) === "1") set(true); } catch {}
+  tab.onclick = () => set(!document.body.classList.contains("side-collapsed"));
 }
 
 const GRAIN = {
@@ -460,7 +486,6 @@ function buildDrawer() {
     <input type="range" id="y1" min="${YEAR_MIN}" max="${YEAR_MAX}" value="${F.y1}">
     <h3>Source</h3>${chips("src", Object.entries(SOURCES))}
     <h3>Coverage level</h3>${chips("tier", Object.entries(TIERS))}
-    <label class="tog"><input type="checkbox" id="gic" ${F.globalInCore?"checked":""}> Count global products as solid</label>
     <h3>UHI datasets</h3>
     ${[...MAP_DS.filter(isBench), ...MAP_DS.filter(d => !isBench(d))].map(d => `<div class="ds ${F.off.has(d.id)?"off":""} ${isBench(d)?"bench":""}" data-ds="${d.id}">
         <i style="background:${F.off.has(d.id)?"#333":rgb(COL[d.type])}"></i>
@@ -484,7 +509,6 @@ function buildDrawer() {
   dx.oninput = () => { F.dxIdx = +dx.value; lbl(); recompute(); };
   y0.oninput = () => { F.y0 = Math.min(+y0.value, F.y1); y0.value = F.y0; lbl(); recompute(); };
   y1.oninput = () => { F.y1 = Math.max(+y1.value, F.y0); y1.value = F.y1; lbl(); recompute(); };
-  drawer.querySelector("#gic").onchange = e => { F.globalInCore = e.target.checked; recompute(); };
   drawer.querySelectorAll("[data-ds]").forEach(el => el.onclick = () => {
     const id = el.dataset.ds; F.off.has(id) ? F.off.delete(id) : F.off.add(id); buildDrawer(); recompute(); });
 }
@@ -555,10 +579,10 @@ function showDetail(c) {
             <text x="${X(y)}" y="${H-6}" fill="#4a4944" text-anchor="middle" font-size="10">${y}</text>`;
   rows.forEach((d, i) => {
     const [a, b] = yearsOf(d, c), y = top + i*RH, on = passes(d), core = on && isCore(d);
-    const col = on ? rgb(COL[d.type], core ? 1 : .35) : "rgba(255,255,255,.07)";
-    svg += `<text x="0" y="${y+11}" fill="${on ? (core ? "#e9e6df" : "#8a8780") : "#3a3936"}">${d.name.length > 22 ? d.name.slice(0,21)+"…" : d.name}</text>
+    const col = on ? rgb(COL[d.type]) : "rgba(255,255,255,.07)";
+    svg += `<text x="0" y="${y+11}" fill="${on ? "#e9e6df" : "#3a3936"}">${d.name.length > 22 ? d.name.slice(0,21)+"…" : d.name}</text>
       <text x="0" y="${y+21}" fill="${isBench(d) ? "#c9a54a" : "#4a4944"}" font-size="9.5">${isBench(d) ? "★ " : ""}${fmtDx(dxOf(d, c))} · ${fmtDt(d.dt_h)}</text>
-      <rect x="${X(a)}" y="${y+8}" width="${Math.max(2, X(b+1)-X(a))}" height="${core ? 5 : 3}" rx="2.5" fill="${col}"><title>${d.name} ${a}–${b}</title></rect>`;
+      <rect x="${X(a)}" y="${y+8}" width="${Math.max(2, X(b+1)-X(a))}" height="5" rx="2.5" fill="${col}"><title>${d.name} ${a}–${b}</title></rect>`;
     const comp = d.cityCompleteness?.[c.id];
     if (comp != null) svg += `<text x="${X(b+1)+5}" y="${y+14}" fill="#8a8780" font-size="9.5">${comp}%</text>`;
   });
@@ -584,7 +608,7 @@ function showDetail(c) {
     <h2>${c.name}</h2>
     <p class="verdict">${verdict(r)}</p>
     <h4>Coverage timeline</h4>${svg}
-    <div class="note" style="margin-top:6px">Solid = regional / city-level UHI data · faint = global UHI products · grey = filtered out · shaded band = years where both types overlap</div>
+    <div class="note" style="margin-top:6px">Coloured = UHI data · grey = filtered out · shaded band = years where regional / city-level data of both types overlap</div>
     <h4>LST × AirT pairing</h4>${pairs}
     <h4>UHI datasets · ${rows.filter(passes).length}</h4>${cards || '<p class="note">No UHI data covers this city under the current filters.</p>'}
     <h4>Additional links · raw temperature data · ${c.rawDs.length}</h4>
