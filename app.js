@@ -146,6 +146,7 @@ const benchRing = new THREE.RingGeometry(0.62, 1, 48);
 const benchGlowRing = new THREE.RingGeometry(0.4, 1.45, 64);
 const halo = new THREE.TorusGeometry(1, 0.045, 8, 72, Math.PI * 1.55);
 const cyl = new THREE.CylinderGeometry(1, 1, 1, 8, 1).translate(0, 0.5, 0).rotateX(Math.PI / 2);
+const INVISIBLE = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false, colorWrite: false});
 const PICK = new THREE.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false});
 const basic = (color, opacity) => new THREE.MeshBasicMaterial({color, transparent: true, opacity, depthWrite: false});
 
@@ -155,12 +156,12 @@ function part(g, geo, m, r, x = 0) {
 }
 function makeCity(c) {
   const g = new THREE.Group(), P = {}, r = c.rUnit;
-  P.foot = new THREE.Mesh(disk, basic("#ffffff", 0.2)); P.foot.scale.setScalar(r); P.foot.position.z = 0.06;
-  P.ring = new THREE.Mesh(ring, basic("#ffffff", 0.8)); P.ring.scale.setScalar(r); P.ring.position.z = 0.07;
-  P.bench = new THREE.Mesh(benchRing, basic("#ffd86b", 0)); P.bench.scale.setScalar(Math.max(r * 1.5, 0.9)); P.bench.position.z = 0.08;
+  P.foot = new THREE.Mesh(disk, basic("#ffffff", 0.2)); P.foot.scale.setScalar(r); P.foot.position.z = 0.40;
+  P.ring = new THREE.Mesh(ring, basic("#ffffff", 0.8)); P.ring.scale.setScalar(r); P.ring.position.z = 0.42;
+  P.bench = new THREE.Mesh(benchRing, basic("#ffd86b", 0)); P.bench.scale.setScalar(Math.max(r * 1.5, 0.9)); P.bench.position.z = 0.44;
   P.benchGlow = new THREE.Mesh(benchGlowRing, new THREE.MeshBasicMaterial({color: "#ffcf4a", transparent: true, opacity: 0,
                   depthWrite: false, blending: THREE.AdditiveBlending}));
-  P.benchGlow.scale.setScalar(Math.max(r * 1.5, 0.9)); P.benchGlow.position.z = 0.09; P.benchGlow.userData = {pulse: 0};
+  P.benchGlow.scale.setScalar(Math.max(r * 1.5, 0.9)); P.benchGlow.position.z = 0.46; P.benchGlow.userData = {pulse: 0};
   g.add(P.foot, P.ring, P.bench, P.benchGlow);
   for (const [t, side] of [["LST", -1], ["AirT", 1]]) {
     const x = side * r / 2;
@@ -330,7 +331,7 @@ const globe = new Globe(document.getElementById("map"), {animateIn: true})
   .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
   .showAtmosphere(true).atmosphereColor("#4a6fb5").atmosphereAltitude(0.14)
   .showGraticules(false)
-  .polygonCapColor(() => "rgba(0,0,0,0)").polygonSideColor(() => "rgba(0,0,0,0)")
+  .polygonCapMaterial(() => INVISIBLE).polygonSideMaterial(() => INVISIBLE)
   .polygonStrokeColor(() => "rgba(220,225,235,0.22)").polygonAltitude(0.0015)
   .customLayerData(CITIES)
   .customThreeObject(c => { const g = makeCity(c); groups.add(g); return g; })
